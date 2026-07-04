@@ -2,7 +2,6 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(PlannerModel.self) private var planner
-    @State private var showingRoutes = false
 
     var body: some View {
         ZStack {
@@ -14,11 +13,15 @@ struct RootView: View {
                     GeneratingView()
                 } else if !planner.routes.isEmpty {
                     RouteOptionsView()
+                } else if let err = planner.lastError {
+                    GenerationErrorView(message: err)
                 } else {
                     SetupFlowView()
                 }
             }
         }
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: planner.isGenerating)
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: planner.routes.isEmpty)
     }
 }
 

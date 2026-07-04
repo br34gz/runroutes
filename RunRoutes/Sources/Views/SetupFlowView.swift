@@ -101,13 +101,21 @@ struct SetupFlowView: View {
         planner.generationStatus = "Getting your location…"
         defer { planner.isGenerating = false }
         do {
-            LocationService.shared.requestWhenInUse()
+            let status = await LocationService.shared.ensureAuthorization()
+            guard status == .authorizedWhenInUse || status == .authorizedAlways else {
+                throw LocationService.LocationError.notAuthorized(status)
+            }
             let loc = try await LocationService.shared.currentLocation()
             let start = loc.coordinate
+            planner.generationStatus = "Sketching candidate loops…"
             let routes = await RouteGenerator.generate(request: planner.request, start: start) { update in
                 planner.generationStatus = update.phase
             }
-            planner.routes = routes
+            if routes.isEmpty {
+                planner.lastError = "We couldn't find any routes that fit — try a different duration or terrain, or move somewhere with more streets nearby."
+            } else {
+                planner.routes = routes
+            }
         } catch {
             planner.lastError = error.localizedDescription
         }

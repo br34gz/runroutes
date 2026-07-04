@@ -46,8 +46,11 @@ enum RouteGenerator {
 
         onProgress(.init(phase: "Reading the hills…", completedFraction: 0.65))
 
-        // Reject candidates outside 25% distance error.
-        let byDistance = candidates.filter { $0.distanceErrorRatio(target: targetKm) < 0.25 }
+        // Prefer candidates within 25% distance error, but if that leaves
+        // fewer than 3 (dense sub-optimal street layout, coastal edge, etc.)
+        // widen to whatever we have — user gets some routes rather than none.
+        let strict = candidates.filter { $0.distanceErrorRatio(target: targetKm) < 0.25 }
+        let byDistance = strict.count >= 3 ? strict : candidates
 
         // Attach elevation profiles to the top-6 by distance fit, then score.
         let topByDistance = Array(byDistance.sorted { $0.distanceErrorRatio(target: targetKm) < $1.distanceErrorRatio(target: targetKm) }.prefix(6))
