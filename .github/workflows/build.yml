@@ -1,0 +1,91 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [main, preview]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build archive (no signing)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project RunRoutes.xcodeproj \
+            -scheme RunRoutes \
+            -sdk iphoneos \
+            -configuration Release \
+            -archivePath $PWD/build/RunRoutes.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            DEVELOPMENT_TEAM="" \
+            archive
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          cd build
+          mkdir -p Payload
+          cp -R RunRoutes.xcarchive/Products/Applications/RunRoutes.app Payload/
+          zip -qr RunRoutes-unsigned.ipa Payload
+          rm -rf Payload
+          ls -la RunRoutes-unsigned.ipa
+
+      - name: Read version from project.yml
+        id: version
+        run: |
+          VERSION=$(grep -E "^\s+MARKETING_VERSION" project.yml | head -1 | awk '{print $2}' | tr -d '"')
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "Marketing version: ${VERSION}"
+
+      - name: Publish stable release (main)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}-build.${{ github.run_number }}
+          name: RunRoutes v${{ steps.version.outputs.version }} (build ${{ github.run_number }})
+          files: build/RunRoutes-unsigned.ipa
+          make_latest: true
+          prerelease: false
+          generate_release_notes: false
+          body: |
+            RunRoutes v${{ steps.version.outputs.version }}. Unsigned IPA — sideload via LiveContainer, TrollStore, AltStore, or Sideloadly.
+
+            iOS 26 required.
+
+      - name: Publish preview release (preview branch)
+        if: github.ref == 'refs/heads/preview'
+        run: |
+          gh release delete preview-latest --repo ${{ github.repository }} --cleanup-tag --yes 2>/dev/null || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create preview release
+        if: github.ref == 'refs/heads/preview'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: preview-latest
+          name: Preview (rolling)
+          files: build/RunRoutes-unsigned.ipa
+          prerelease: true
+          make_latest: false
+          generate_release_notes: false
+          body: |
+            Rolling preview build from the `preview` branch. Overwritten on each push. Not for general use.
