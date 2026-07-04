@@ -12,12 +12,17 @@ struct ActiveRunView: View {
     init(route: RouteOption) {
         self.route = route
         self._model = State(initialValue: ActiveRunModel(route: route))
+        // Start zoomed to the whole route so the user sees the shape; the
+        // first location fix will re-centre on the user tightly.
         self._camera = State(initialValue: .region(route.region))
     }
+
+    @State private var pulseScale: CGFloat = 1
 
     var body: some View {
         ZStack {
             Map(position: $camera) {
+                // Planned route — dimmed white, sits underneath.
                 MapPolyline(coordinates: route.coordinates)
                     .stroke(
                         LinearGradient(
@@ -26,26 +31,74 @@ struct ActiveRunView: View {
                         ),
                         style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)
                     )
+                // Traveled path — accent, thick, on top.
                 if model.trackPoints.count > 1 {
                     MapPolyline(coordinates: model.trackPoints.map(\.coordinate))
                         .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
                 }
-                UserAnnotation()
+                // Custom "You are here" dot — driven by our tracked fixes so
+                // it shows immediately once we get our first fix, without
+                // waiting on the Map's internal user-location plumbing.
+                if let here = model.trackPoints.last?.coordinate {
+                    Annotation("", coordinate: here) {
+                        HereDot(pulse: pulseScale)
+                    }
+                }
+                // Start marker on the planned route.
+                if let start = route.coordinates.first {
+                    Annotation("Start", coordinate: start) {
+                        Circle()
+                            .fill(.white)
+                            .overlay(Circle().stroke(.black.opacity(0.4), lineWidth: 1))
+                            .frame(width: 12, height: 12)
+                    }
+                }
             }
             .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+            .mapControls {
+                MapCompass()
+            }
             .ignoresSafeArea()
+            .onAppear {
+                withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
+                    pulseScale = 1.7
+                }
+            }
+            .onChange(of: model.trackPoints.count) { old, new in
+                // First fix — zoom in so you can actually see yourself.
+                // Subsequent fixes — pan without changing zoom so the user
+                // can still pinch out to see the whole route if they want.
+                followUser(zoomed: old == 0)
+            }
 
             VStack {
                 topHUD
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
-                Spacer()
                 if model.showingOffRouteBanner {
                     offRouteBanner
                         .padding(.horizontal, 16)
+                        .padding(.top, 8)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 Spacer()
+                HStack {
+                    Spacer()
+                    Button {
+                        followUser(zoomed: true)
+                    } label: {
+                        Image(systemName: "location.fill")
+                            .font(.body.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(14)
+                            .background(Circle().fill(.ultraThinMaterial))
+                            .overlay(Circle().stroke(.white.opacity(0.15), lineWidth: 0.6))
+                            .shadow(color: .black.opacity(0.5), radius: 10, y: 4)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
                 bottomControls
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
@@ -161,6 +214,25 @@ struct ActiveRunView: View {
 
     // MARK: - Formatting
 
+    /// Auto-follow: pan the camera to the latest fix. `zoomed=true` snaps
+    /// to a tight around-you region (used by the recenter button); default
+    /// pan preserves the current zoom.
+    private func followUser(zoomed: Bool = false) {
+        guard let last = model.trackPoints.last?.coordinate else { return }
+        if zoomed {
+            withAnimation(.easeOut(duration: 0.4)) {
+                camera = .region(MKCoordinateRegion(
+                    center: last,
+                    span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006)
+                ))
+            }
+        } else {
+            withAnimation(.easeOut(duration: 0.5)) {
+                camera = .camera(MapCamera(centerCoordinate: last, distance: 900, heading: 0, pitch: 0))
+            }
+        }
+    }
+
     private var elapsedLabel: String {
         let s = Int(model.elapsedSeconds)
         let h = s / 3600
@@ -179,6 +251,30 @@ struct ActiveRunView: View {
         let mins = Int(p) / 60
         let secs = Int(p) % 60
         return String(format: "%d:%02d", mins, secs)
+    }
+}
+
+// MARK: - Here-dot (pulsing user annotation)
+
+private struct HereDot: View {
+    let pulse: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Color.accentColor.opacity(0.25))
+                .frame(width: 42, height: 42)
+                .scaleEffect(pulse)
+                .opacity(2 - Double(pulse))
+            Circle()
+                .fill(Color.accentColor.opacity(0.4))
+                .frame(width: 30, height: 30)
+            Circle()
+                .fill(Color.accentColor)
+                .frame(width: 18, height: 18)
+                .overlay(Circle().stroke(.white, lineWidth: 3))
+                .shadow(color: Color.accentColor.opacity(0.7), radius: 6)
+        }
     }
 }
 
