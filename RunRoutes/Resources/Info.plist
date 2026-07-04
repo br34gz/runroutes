@@ -36,7 +36,13 @@
     <key>UIRequiresFullScreen</key>
     <false/>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>RunRoutes uses your location to generate running routes that start and end where you are right now.</string>
+    <string>RunRoutes uses your location to generate running routes that start and end where you are right now, and to track your run.</string>
+    <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+    <string>RunRoutes continues to track your run when your phone locks or you switch apps, so distance and pace stay accurate the whole way.</string>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>location</string>
+    </array>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
 </dict>

@@ -6,7 +6,7 @@ struct RouteDetailView: View {
     let route: RouteOption
 
     @State private var camera: MapCameraPosition
-    @State private var showStartConfirmation = false
+    @State private var showActiveRun = false
 
     init(route: RouteOption) {
         self.route = route
@@ -61,8 +61,8 @@ struct RouteDetailView: View {
                 )
                 .shadow(color: .black.opacity(0.5), radius: 30, y: 12)
 
-                Button {
-                    showStartConfirmation = true
+                NavigationLink {
+                    ActiveRunView(route: route)
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "play.fill")
@@ -82,11 +82,6 @@ struct RouteDetailView: View {
         }
         .navigationTitle(route.character)
         .navigationBarTitleDisplayMode(.inline)
-        .alert("Live tracking is coming in v2", isPresented: $showStartConfirmation) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text("For now, open your preferred running app and follow the route on the map. Live pace + off-route alerts are on the v2 roadmap.")
-        }
     }
 
     private var elevationChart: some View {
